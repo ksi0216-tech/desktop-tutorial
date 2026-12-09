@@ -1,5 +1,5 @@
 // 앱 화면 파일을 캐시해 두어 인터넷이 약한 곳에서도 열리도록 합니다.
-const CACHE = 'simbang-note-v2';
+const CACHE = 'simbang-note-v3';
 const SHELL = ['./', './index.html', './styles.css', './app.js', './db.js', './summarize.js', './manifest.webmanifest', './icon.svg'];
 
 self.addEventListener('install', (e) => {

@@ -387,9 +387,27 @@ async function copyText(text, okMsg) {
   catch { prompt('아래 내용을 길게 눌러 복사해 주세요.', text); }
 }
 
-$('copyPromptBtn').onclick = async () => {
-  await saveCurrent();
-  await copyText(buildCopyPrompt(current), '복사했습니다. Claude 앱에 붙여넣어 정리를 요청하세요.');
+// 녹취록과 정리 요청문을 복사한 뒤 Claude 앱(claude.ai)을 엽니다.
+// 아이폰은 버튼을 누른 그 순간에만 복사와 새 창 열기를 허락하므로, 기다리지 않고 바로 처리합니다.
+$('copyPromptBtn').onclick = (e) => {
+  for (const f of VISIT_FIELDS) current[f] = $('f-' + f).value;
+  if (!current.transcript.trim()) {
+    e.preventDefault();
+    toast('먼저 녹음하거나 녹취록을 입력해 주세요.');
+    return;
+  }
+  const text = buildCopyPrompt(current);
+  scheduleSave();
+  if (!navigator.clipboard) {
+    e.preventDefault();
+    prompt('아래 내용을 길게 눌러 복사한 뒤 Claude 앱에 붙여넣어 주세요.', text);
+    return;
+  }
+  navigator.clipboard.writeText(text).then(
+    () => toast('복사했습니다. Claude 입력칸을 길게 눌러 "붙여넣기" 하세요.', 6000),
+    () => prompt('자동 복사가 되지 않았습니다. 아래 내용을 길게 눌러 복사해 주세요.', text),
+  );
+  // 링크의 기본 동작으로 claude.ai가 열리며, Claude 앱이 깔려 있으면 앱으로 열립니다.
 };
 
 $('shareBtn').onclick = async () => {
