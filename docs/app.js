@@ -348,7 +348,9 @@ async function shareOrDownload(files) {
     const link = document.createElement('a');
     link.href = URL.createObjectURL(file);
     link.download = file.name;
+    document.body.appendChild(link);
     link.click();
+    link.remove();
     setTimeout(() => URL.revokeObjectURL(link.href), 5000);
   }
   return true;
@@ -416,27 +418,48 @@ async function copyText(text, okMsg) {
   catch { prompt('아래 내용을 길게 눌러 복사해 주세요.', text); }
 }
 
-// 녹취록과 정리 요청문을 복사한 뒤 Claude 앱(claude.ai)을 엽니다.
-// 아이폰은 버튼을 누른 그 순간에만 복사와 새 창 열기를 허락하므로, 기다리지 않고 바로 처리합니다.
-$('copyPromptBtn').onclick = (e) => {
+// 녹취록과 정리 요청문을 Claude 앱으로 보냅니다.
+// 휴대폰 공유 창에서 'Claude'를 고르면 글이 Claude 입력칸에 바로 들어갑니다.
+// (아이폰은 버튼을 누른 그 순간에만 공유 창을 허락하므로, 기다리지 않고 바로 엽니다.)
+$('copyPromptBtn').onclick = () => {
   for (const f of VISIT_FIELDS) current[f] = $('f-' + f).value;
-  if (!current.transcript.trim()) {
-    e.preventDefault();
-    toast('먼저 녹음하거나 녹취록을 입력해 주세요.');
-    return;
-  }
+  if (!current.transcript.trim()) { toast('먼저 녹음하거나 녹취록을 입력해 주세요.'); return; }
   const text = buildCopyPrompt(current);
   scheduleSave();
+
+  if (navigator.share) {
+    navigator.share({ text }).catch((err) => {
+      if (err.name !== 'AbortError') copyAndOpenClaude(text);
+    });
+    toast('공유 창에서 "Claude"를 고르세요. 안 보이면 맨 오른쪽 "더 보기"에서 찾을 수 있습니다.', 7000);
+    return;
+  }
+  copyAndOpenClaude(text);
+};
+
+// 공유 창을 쓸 수 없는 기기: 복사한 뒤 Claude를 열어 붙여넣도록 안내합니다.
+function copyAndOpenClaude(text) {
+  const open = () => window.open('https://claude.ai/new', '_blank', 'noopener');
   if (!navigator.clipboard) {
-    e.preventDefault();
-    prompt('아래 내용을 길게 눌러 복사한 뒤 Claude 앱에 붙여넣어 주세요.', text);
+    prompt('아래 내용을 길게 눌러 복사한 뒤 Claude에 붙여넣어 주세요.', text);
+    open();
     return;
   }
   navigator.clipboard.writeText(text).then(
-    () => toast('복사했습니다. Claude 입력칸을 길게 눌러 "붙여넣기" 하세요.', 6000),
+    () => { toast('복사했습니다. Claude 입력칸을 길게 눌러 "붙여넣기" 하세요.', 6000); open(); },
     () => prompt('자동 복사가 되지 않았습니다. 아래 내용을 길게 눌러 복사해 주세요.', text),
   );
-  // 링크의 기본 동작으로 claude.ai가 열리며, Claude 앱이 깔려 있으면 앱으로 열립니다.
+}
+
+// 심방 정리와 녹취록을 텍스트(.txt) 파일 하나로 받습니다.
+$('txtBtn').onclick = async () => {
+  await saveCurrent();
+  const parts = [buildReport().trim()];
+  if (current.transcript?.trim()) parts.push(`\n■ 녹취록\n${current.transcript.trim()}`);
+  const name = `심방_${current.family || '기록'}_${current.date || today()}`.replace(/[\\/:*?"<>|]/g, '').replace(/\s+/g, '_');
+  // 앞의 BOM(\uFEFF)은 컴퓨터 메모장에서도 한글이 깨지지 않게 해 줍니다.
+  const file = new File(['\uFEFF' + parts.join('\n') + '\n'], `${name}.txt`, { type: 'text/plain' });
+  if (await shareOrDownload([file])) toast('텍스트 파일을 만들었습니다. 아이폰은 "파일에 저장"을 고르세요.');
 };
 
 $('shareBtn').onclick = async () => {
