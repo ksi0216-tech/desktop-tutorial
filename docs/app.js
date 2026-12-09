@@ -9,6 +9,15 @@ const SECTION_LABELS = {
   oneLine: '한 줄 요약', household: '🏠 가정 상황', prayerRequests: '🙏 기도제목', hymns: '🎵 찬송',
   scripture: '📖 말씀 (설교)', prayer: '🕊 기도', followUp: '📌 후속 돌봄',
 };
+// 찬송과 말씀은 심방 전에 미리 적어 둘 수 있어, 자동 정리가 직접 쓴 내용을 지우지 않습니다.
+const PRE_FILLABLE = ['hymns', 'scripture'];
+function fillSections(sections) {
+  for (const k of SECTION_KEYS) {
+    const el = $('s-' + k);
+    if (PRE_FILLABLE.includes(k) && el.value.trim()) continue;
+    el.value = sections[k] || '';
+  }
+}
 const VISIT_FIELDS = ['family', 'date', 'place', 'visitors', 'memo', 'transcript'];
 
 // ---------- 설정 ----------
@@ -290,7 +299,7 @@ const recorder = {
     if (navigator.vibrate) navigator.vibrate(200);
     await saveCurrent();
     // 아직 정리된 내용이 없으면 AI 없이 휴대폰 안에서 바로 기본 정리를 해 둡니다.
-    if (reason !== 'interrupted' && current && !SECTION_KEYS.some((k) => $('s-' + k).value.trim())
+    if (reason !== 'interrupted' && current && !SECTION_KEYS.some((k) => !PRE_FILLABLE.includes(k) && $('s-' + k).value.trim())
         && splitWords(current.transcript) >= 5) {
       await applyLocalSummary();
       $('recStatus').textContent = '녹음이 끝나 기본 정리를 해 두었습니다. 아래 "심방 정리"를 확인해 주세요.';
@@ -373,7 +382,7 @@ const splitWords = (t = '') => t.replace(/\[[^\]]*\]/g, '').trim().split(/\s+/).
 
 async function applyLocalSummary() {
   const sections = localSummarize(current);
-  for (const k of SECTION_KEYS) $('s-' + k).value = sections[k] || '';
+  fillSections(sections);
   current.summaryMode = 'local';
   current.summarizedAt = Date.now();
   await saveCurrent();
@@ -387,7 +396,7 @@ $('summarizeBtn').onclick = async () => {
     $('summaryStatus').textContent = '정리할 녹취록이 없습니다. 먼저 녹음하거나 내용을 붙여넣어 주세요.';
     return;
   }
-  const hasSummary = SECTION_KEYS.some((k) => current.sections?.[k]?.trim());
+  const hasSummary = SECTION_KEYS.some((k) => !PRE_FILLABLE.includes(k) && current.sections?.[k]?.trim());
   if (hasSummary && !confirm('이미 정리된 내용이 있습니다. 새로 정리하면 지금 내용이 바뀝니다. 계속할까요?')) return;
 
   // API 키가 없으면 휴대폰 안에서 기본 정리
@@ -403,7 +412,7 @@ $('summarizeBtn').onclick = async () => {
   try {
     const result = await summarize(current, { apiKey: settings.apiKey, model: settings.model });
     const sections = summaryToSections(result);
-    for (const k of SECTION_KEYS) $('s-' + k).value = sections[k] || '';
+    fillSections(sections);
     current.summaryRaw = result;
     current.summaryMode = 'ai';
     current.summarizedAt = Date.now();

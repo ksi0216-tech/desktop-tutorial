@@ -57,6 +57,12 @@
       </div>
 
       <div class="card">
+        <h2>🎵 찬송 · 📖 말씀 <span class="hint">(미리 적어 두거나, 비워 두면 녹음에서 자동으로 채워집니다)</span></h2>
+        <label>🎵 찬송<textarea id="s-hymns" rows="2" placeholder="예: 438장 내 영혼이 은총 입어"></textarea></label>
+        <label>📖 말씀 (설교)<textarea id="s-scripture" rows="4" placeholder="예: 시편 23:1-6 / 설교 요지"></textarea></label>
+      </div>
+
+      <div class="card">
         <h2>녹음</h2>
         <div class="recorder">
           <button id="recBtn" class="rec-btn" aria-label="녹음 시작">●</button>
@@ -85,8 +91,6 @@
 
       <div id="summaryCard" class="card">
         <h2>심방 정리</h2>
-        <label>🎵 찬송<textarea id="s-hymns" rows="2"></textarea></label>
-        <label>📖 말씀 (설교)<textarea id="s-scripture" rows="4"></textarea></label>
         <label>한 줄 요약<textarea id="s-oneLine" rows="2"></textarea></label>
         <label>🏠 가정 상황<textarea id="s-household" rows="6"></textarea></label>
         <label>🙏 기도제목<textarea id="s-prayerRequests" rows="5"></textarea></label>
