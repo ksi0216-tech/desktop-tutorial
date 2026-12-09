@@ -23,6 +23,20 @@
   <main>
     <!-- 목록 화면 -->
     <section id="view-list" class="view">
+      <div id="installBanner" class="banner" hidden>
+        <b>📲 홈 화면에 추가해서 쓰세요</b>
+        <p>Safari 아래쪽 <b>공유 버튼(□↑)</b> → <b>"홈 화면에 추가"</b>를 누르면 앱처럼 쓸 수 있습니다.
+        Safari 탭과 홈 화면 앱은 기록이 <b>따로 저장</b>되니, 앞으로는 홈 화면 아이콘으로만 열어 주세요.</p>
+        <button id="installDismiss" class="ghost small">알겠습니다</button>
+      </div>
+      <div id="backupBanner" class="banner" hidden>
+        <b>💾 <span id="backupMsg"></span></b>
+        <p>휴대폰을 바꾸거나 앱을 지우면 기록이 사라집니다. "파일에 저장" → iCloud Drive를 고르면 안전하게 보관됩니다.</p>
+        <div class="btn-row">
+          <button id="backupNowBtn" class="primary small">지금 백업하기</button>
+          <button id="backupLaterBtn" class="ghost small">나중에</button>
+        </div>
+      </div>
       <input id="search" type="search" placeholder="가정 이름, 기도제목으로 검색">
       <ul id="visitList" class="visit-list"></ul>
       <p id="emptyMsg" class="empty" hidden>아직 심방 기록이 없습니다.<br>아래 버튼을 눌러 첫 심방을 기록해 보세요.</p>
@@ -51,7 +65,8 @@
             <div id="recStatus" class="hint">버튼을 누르면 녹음과 받아쓰기가 시작됩니다.</div>
           </div>
         </div>
-        <audio id="player" controls hidden></audio>
+        <p class="hint" id="recTip">휴대폰은 화면이 켜진 채로 탁자 위에 두세요. 전화가 오거나 화면이 꺼져 녹음이 멈춰도 그때까지 녹음된 내용은 저장되며, 다시 누르면 이어서 녹음됩니다.</p>
+        <div id="audioList"></div>
         <div class="btn-row">
           <button id="downloadAudioBtn" class="ghost" hidden>녹음 파일 저장</button>
         </div>
@@ -107,7 +122,9 @@
       </div>
       <div class="card">
         <h2>백업</h2>
-        <p class="hint">기록은 이 휴대폰 안에만 저장됩니다. 휴대폰을 바꾸기 전에 꼭 백업해 주세요. (음성 파일은 백업에 포함되지 않습니다)</p>
+        <p class="hint">기록은 이 휴대폰 안에만 저장됩니다. 백업 파일을 iCloud Drive 등에 저장해 두면 새 휴대폰에서 "백업 불러오기"로 그대로 옮길 수 있습니다.</p>
+        <p class="hint" id="lastBackupInfo"></p>
+        <label class="check"><input id="optBackupAudio" type="checkbox" checked> 녹음 파일도 백업에 포함 (파일이 커집니다)</label>
         <div class="btn-row">
           <button id="exportBtn" class="ghost">백업 파일 내보내기</button>
           <button id="importBtn" class="ghost">백업 불러오기</button>

@@ -19,7 +19,17 @@ const settings = {
   set speech(v) { localStorage.setItem('optSpeech', v ? '1' : '0'); },
   get audio() { return localStorage.getItem('optAudio') !== '0'; },
   set audio(v) { localStorage.setItem('optAudio', v ? '1' : '0'); },
+  get backupAudio() { return localStorage.getItem('optBackupAudio') !== '0'; },
+  set backupAudio(v) { localStorage.setItem('optBackupAudio', v ? '1' : '0'); },
+  get lastBackupAt() { return Number(localStorage.getItem('lastBackupAt') || 0); },
+  set lastBackupAt(v) { localStorage.setItem('lastBackupAt', String(v)); },
+  get backupSnoozeUntil() { return Number(localStorage.getItem('backupSnoozeUntil') || 0); },
+  set backupSnoozeUntil(v) { localStorage.setItem('backupSnoozeUntil', String(v)); },
 };
+
+const isIOS = /iPhone|iPad|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+const isStandalone = window.matchMedia('(display-mode: standalone)').matches || navigator.standalone === true;
+const DAY = 24 * 60 * 60 * 1000;
 
 // ---------- 공통 ----------
 function toast(msg, ms = 2600) {
@@ -73,6 +83,10 @@ async function route() {
     $('model').value = settings.model;
     $('optSpeech').checked = settings.speech;
     $('optAudio').checked = settings.audio;
+    $('optBackupAudio').checked = settings.backupAudio;
+    $('lastBackupInfo').textContent = settings.lastBackupAt
+      ? `마지막 백업: ${new Date(settings.lastBackupAt).toLocaleDateString('ko-KR')}`
+      : '아직 백업한 적이 없습니다.';
     $('view-settings').hidden = false;
   } else {
     current = null;
@@ -92,12 +106,28 @@ async function renderList() {
       .join(' ').toLowerCase().includes(q));
 
   $('emptyMsg').hidden = visits.length > 0 || !!q;
+  await renderBanners();
   $('visitList').innerHTML = visits.map((v) => `
     <li data-id="${escapeHtml(v.id)}">
       <div class="name">${escapeHtml(v.family || '(이름 없음)')}${v.sections?.prayerRequests ? '<span class="badge">정리됨</span>' : ''}</div>
       <div class="meta">${escapeHtml(v.date || '')}${v.place ? ' · ' + escapeHtml(v.place) : ''}</div>
       ${v.sections?.oneLine ? `<div class="sum">${escapeHtml(v.sections.oneLine)}</div>` : ''}
     </li>`).join('');
+}
+
+async function renderBanners() {
+  $('installBanner').hidden = !(isIOS && !isStandalone && !localStorage.getItem('installDismissed'));
+
+  const all = await db.listVisits();
+  const last = settings.lastBackupAt;
+  const changedSince = all.some((v) => (v.updatedAt || 0) > last);
+  const due = all.length > 0 && changedSince && (!last || Date.now() - last > 14 * DAY) && Date.now() > settings.backupSnoozeUntil;
+  $('backupBanner').hidden = !due;
+  if (due) {
+    $('backupMsg').textContent = last
+      ? `마지막 백업 후 ${Math.floor((Date.now() - last) / DAY)}일이 지났습니다`
+      : `심방 기록 ${all.length}건이 아직 백업되지 않았습니다`;
+  }
 }
 
 // ---------- 심방 기록 ----------
@@ -111,24 +141,23 @@ async function openVisit(visit) {
   $('recTime').textContent = '00:00';
   $('recStatus').textContent = '버튼을 누르면 녹음과 받아쓰기가 시작됩니다.';
 
-  const audio = await db.getAudio(visit.id);
-  showAudio(audio ? audio.blob : null);
+  showAudio(await db.getSegments(visit.id));
   $('view-visit').hidden = false;
 }
 
-function showAudio(blob) {
-  const player = $('player');
-  if (player.src) URL.revokeObjectURL(player.src);
-  if (blob) {
-    player.src = URL.createObjectURL(blob);
-    player.hidden = false;
-    $('downloadAudioBtn').hidden = false;
-  } else {
-    player.removeAttribute('src');
-    player.hidden = true;
-    $('downloadAudioBtn').hidden = true;
-  }
+let audioUrls = [];
+function showAudio(segments) {
+  audioUrls.forEach((u) => URL.revokeObjectURL(u));
+  audioUrls = segments.map((seg) => URL.createObjectURL(seg.blob));
+  $('audioList').innerHTML = segments.map((seg, i) => `
+    <div class="seg">
+      <div class="seg-label">녹음 ${i + 1}${seg.createdAt ? ' · ' + new Date(seg.createdAt).toLocaleTimeString('ko-KR', { hour: '2-digit', minute: '2-digit' }) : ''}</div>
+      <audio controls preload="metadata" src="${audioUrls[i]}"></audio>
+    </div>`).join('');
+  $('downloadAudioBtn').hidden = segments.length === 0;
 }
+
+const extFor = (mime = '') => (mime.includes('mp4') || mime.includes('aac') ? 'm4a' : 'webm');
 
 async function newVisit() {
   const visit = { id: newId(), date: today(), createdAt: Date.now(), updatedAt: Date.now(), sections: {} };
@@ -167,8 +196,9 @@ const recorder = {
       toast('이 기기에서는 녹음 기능을 쓸 수 없습니다. 설정을 확인하거나 키보드 음성 입력을 이용해 주세요.', 4500);
       return;
     }
-    const hasOldAudio = !$('player').hidden;
-    if (useAudio && hasOldAudio && !confirm('이미 저장된 녹음이 있습니다. 새로 녹음하면 이전 음성 파일은 바뀝니다. (녹취록은 이어서 적힙니다) 계속할까요?')) return;
+    this.visitId = current.id;
+    this.segIndex = (await db.getSegments(current.id)).length; // 이전 녹음 뒤에 이어서 저장
+    this.segCreatedAt = Date.now();
 
     try {
       if (useAudio) {
@@ -177,8 +207,14 @@ const recorder = {
           .find((m) => MediaRecorder.isTypeSupported?.(m)) || '';
         this.media = new MediaRecorder(this.stream, this.mime ? { mimeType: this.mime } : undefined);
         this.chunks = [];
-        this.media.ondataavailable = (e) => e.data.size && this.chunks.push(e.data);
-        this.media.onstop = () => this.saveAudio();
+        this.media.ondataavailable = (e) => {
+          if (!e.data.size) return;
+          this.chunks.push(e.data);
+          // 몇 초마다 중간 저장: 전화가 오거나 앱이 꺼져도 그때까지의 녹음은 남습니다.
+          if (Date.now() - this.lastPartialSave > 5000) { this.lastPartialSave = Date.now(); this.saveAudio(false); }
+        };
+        this.media.onstop = () => this.saveAudio(true);
+        this.lastPartialSave = Date.now();
         this.media.start(1000);
       }
     } catch (err) {
@@ -196,7 +232,8 @@ const recorder = {
     $('recBtn').setAttribute('aria-label', '녹음 멈춤');
     $('recStatus').textContent = useSpeech ? '녹음 중 · 받아쓰는 중…' : '녹음 중… (받아쓰기 꺼짐)';
     try { this.wakeLock = await navigator.wakeLock?.request('screen'); } catch { /* 지원하지 않는 기기 */ }
-    if (!$('f-transcript').value.trim()) appendTranscript(`[${new Date().toLocaleTimeString('ko-KR', { hour: '2-digit', minute: '2-digit' })} 녹음 시작]`);
+    const time = new Date().toLocaleTimeString('ko-KR', { hour: '2-digit', minute: '2-digit' });
+    appendTranscript(this.segIndex > 0 ? `[${time} 이어서 녹음]` : `[${time} 녹음 시작]`);
   },
 
   startSpeech() {
@@ -229,7 +266,8 @@ const recorder = {
     try { r.start(); } catch (err) { console.error(err); }
   },
 
-  async stop() {
+  async stop(reason) {
+    if (!this.active) return;
     this.active = false;
     clearInterval(this.timer);
     if (this.recog) { const r = this.recog; this.recog = null; try { r.stop(); } catch { /* 무시 */ } }
@@ -241,18 +279,27 @@ const recorder = {
     $('recBtn').classList.remove('recording');
     $('recBtn').textContent = '●';
     $('recBtn').setAttribute('aria-label', '녹음 시작');
-    $('recStatus').textContent = '녹음이 끝났습니다. 녹취록을 확인한 뒤 "AI로 자동 정리"를 눌러 주세요.';
+    $('recStatus').textContent = reason === 'interrupted'
+      ? '녹음이 중간에 멈췄습니다(전화, 화면 꺼짐 등). 여기까지는 저장되었습니다. ● 버튼을 누르면 이어서 녹음합니다.'
+      : '녹음이 끝났습니다. 녹취록을 확인한 뒤 "AI로 자동 정리"를 눌러 주세요.';
+    if (navigator.vibrate) navigator.vibrate(200);
     await saveCurrent();
   },
 
-  async saveAudio() {
-    if (!this.chunks.length || !current) return;
+  async saveAudio(final) {
+    if (!this.chunks.length || !this.visitId) return;
     const type = this.media?.mimeType || this.mime || 'audio/webm';
     const blob = new Blob(this.chunks, { type });
-    await db.putAudio(current.id, blob, type);
-    showAudio(blob);
-    this.media = null;
-    this.stream = null;
+    // 중간 저장과 마지막 저장이 순서대로 실행되도록 줄을 세웁니다.
+    this.saveChain = (this.saveChain || Promise.resolve())
+      .then(() => db.putSegment(this.visitId, this.segIndex, { blob, mime: type, createdAt: this.segCreatedAt }))
+      .catch((err) => console.error(err));
+    await this.saveChain;
+    if (final) {
+      if (current && current.id === this.visitId) showAudio(await db.getSegments(this.visitId));
+      this.media = null;
+      this.stream = null;
+    }
   },
 
   tick() {
@@ -285,19 +332,27 @@ $('f-family').addEventListener('input', () => { $('title').textContent = $('f-fa
 
 $('recBtn').onclick = () => (recorder.active ? recorder.stop() : recorder.start());
 
-$('downloadAudioBtn').onclick = async () => {
-  const a = await db.getAudio(current.id);
-  if (!a) return;
-  const ext = a.mime.includes('mp4') || a.mime.includes('aac') ? 'm4a' : 'webm';
-  const file = new File([a.blob], `심방_${current.family || ''}_${current.date || ''}.${ext}`, { type: a.mime });
-  if (navigator.canShare?.({ files: [file] })) {
-    try { await navigator.share({ files: [file] }); return; } catch { /* 취소 시 아래로 */ }
+async function shareOrDownload(files) {
+  if (navigator.canShare?.({ files })) {
+    try { await navigator.share({ files }); return true; }
+    catch (err) { if (err.name === 'AbortError') return false; }
   }
-  const link = document.createElement('a');
-  link.href = URL.createObjectURL(file);
-  link.download = file.name;
-  link.click();
-  setTimeout(() => URL.revokeObjectURL(link.href), 5000);
+  for (const file of files) {
+    const link = document.createElement('a');
+    link.href = URL.createObjectURL(file);
+    link.download = file.name;
+    link.click();
+    setTimeout(() => URL.revokeObjectURL(link.href), 5000);
+  }
+  return true;
+}
+
+$('downloadAudioBtn').onclick = async () => {
+  const segments = await db.getSegments(current.id);
+  const base = `심방_${current.family || ''}_${current.date || ''}`.replace(/[\\/:*?"<>|]/g, '');
+  const files = segments.map((seg, i) => new File([seg.blob],
+    `${base}${segments.length > 1 ? '_' + (i + 1) : ''}.${extFor(seg.mime)}`, { type: seg.mime }));
+  if (files.length) await shareOrDownload(files);
 };
 
 $('summarizeBtn').onclick = async () => {
@@ -360,20 +415,42 @@ $('apiKey').onchange = (e) => { settings.apiKey = e.target.value; toast('API 키
 $('model').onchange = (e) => { settings.model = e.target.value; };
 $('optSpeech').onchange = (e) => { settings.speech = e.target.checked; };
 $('optAudio').onchange = (e) => { settings.audio = e.target.checked; };
+$('optBackupAudio').onchange = (e) => { settings.backupAudio = e.target.checked; };
 
-$('exportBtn').onclick = async () => {
+const blobToDataUrl = (blob) => new Promise((resolve, reject) => {
+  const r = new FileReader();
+  r.onload = () => resolve(r.result);
+  r.onerror = () => reject(r.error);
+  r.readAsDataURL(blob);
+});
+
+async function exportBackup() {
+  toast('백업 파일을 만드는 중입니다…');
   const visits = await db.listVisits();
-  const blob = new Blob([JSON.stringify({ app: 'simbang-note', version: 1, exportedAt: new Date().toISOString(), visits }, null, 2)], { type: 'application/json' });
-  const file = new File([blob], `심방노트_백업_${today()}.json`, { type: 'application/json' });
-  if (navigator.canShare?.({ files: [file] })) {
-    try { await navigator.share({ files: [file] }); return; } catch { /* 취소 시 다운로드 */ }
+  const audio = {};
+  if (settings.backupAudio) {
+    for (const v of visits) {
+      const segments = await db.getSegments(v.id);
+      if (segments.length) {
+        audio[v.id] = await Promise.all(segments.map(async (seg) => ({
+          mime: seg.mime, createdAt: seg.createdAt, data: await blobToDataUrl(seg.blob),
+        })));
+      }
+    }
   }
-  const a = document.createElement('a');
-  a.href = URL.createObjectURL(file);
-  a.download = file.name;
-  a.click();
-  setTimeout(() => URL.revokeObjectURL(a.href), 5000);
-};
+  const json = JSON.stringify({ app: 'simbang-note', version: 2, exportedAt: new Date().toISOString(), visits, audio });
+  const file = new File([json], `심방노트_백업_${today()}.json`, { type: 'application/json' });
+  if (await shareOrDownload([file])) {
+    settings.lastBackupAt = Date.now();
+    toast(`백업 완료 (${visits.length}건, ${(file.size / 1048576).toFixed(1)}MB)`);
+  }
+}
+
+$('exportBtn').onclick = async () => { await exportBackup(); route(); };
+$('backupNowBtn').onclick = async () => { await exportBackup(); renderBanners(); };
+$('backupLaterBtn').onclick = () => { settings.backupSnoozeUntil = Date.now() + 3 * DAY; renderBanners(); };
+$('installDismiss').onclick = () => { localStorage.setItem('installDismissed', '1'); renderBanners(); };
+
 $('importBtn').onclick = () => $('importFile').click();
 $('importFile').onchange = async (e) => {
   const file = e.target.files[0];
@@ -382,15 +459,36 @@ $('importFile').onchange = async (e) => {
     const data = JSON.parse(await file.text());
     if (!Array.isArray(data.visits)) throw new Error('형식 오류');
     for (const v of data.visits) if (v && v.id) await db.putVisit(v);
-    toast(`${data.visits.length}건의 기록을 불러왔습니다.`);
-  } catch {
+    let audioCount = 0;
+    for (const [id, segs] of Object.entries(data.audio || {})) {
+      const segments = await Promise.all(segs.map(async (s) => ({
+        mime: s.mime, createdAt: s.createdAt, blob: await (await fetch(s.data)).blob(),
+      })));
+      await db.putSegments(id, segments);
+      audioCount += segments.length;
+    }
+    toast(`기록 ${data.visits.length}건${audioCount ? `, 녹음 ${audioCount}개` : ''}를 불러왔습니다.`);
+  } catch (err) {
+    console.error(err);
     toast('백업 파일을 읽을 수 없습니다.');
   }
   e.target.value = '';
 };
 
 // 앱을 백그라운드로 보낼 때도 저장
-document.addEventListener('visibilitychange', () => { if (document.hidden) saveCurrent(); });
+document.addEventListener('visibilitychange', () => {
+  if (document.hidden) {
+    saveCurrent();
+    if (recorder.active && recorder.media) recorder.saveAudio(false);
+  } else if (recorder.active && isIOS) {
+    // 아이폰은 앱이 화면 밖으로 나가면 마이크가 끊기므로, 돌아오면 녹음을 정리해 저장합니다.
+    recorder.stop('interrupted');
+  }
+});
+window.addEventListener('pagehide', () => { if (recorder.active) recorder.saveAudio(false); });
+
+// 아이폰이 저장 공간을 정리할 때 이 앱의 기록을 지우지 않도록 요청합니다.
+navigator.storage?.persist?.().catch(() => {});
 window.addEventListener('hashchange', route);
 
 if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => {});

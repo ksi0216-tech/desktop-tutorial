@@ -29,6 +29,15 @@ async function tx(store, mode, fn) {
   });
 }
 
+// 한 심방에 녹음이 여러 개(끊겼다가 다시 녹음한 경우) 있을 수 있습니다.
+// 예전 형식 { blob, mime } 도 녹음 1개로 읽어 줍니다.
+function normalizeAudio(rec) {
+  if (!rec) return [];
+  if (Array.isArray(rec.segments)) return rec.segments;
+  if (rec.blob) return [{ blob: rec.blob, mime: rec.mime, createdAt: 0 }];
+  return [];
+}
+
 export const db = {
   listVisits: () => tx('visits', 'readonly', (s) => s.getAll()),
   getVisit: (id) => tx('visits', 'readonly', (s) => s.get(id)),
@@ -37,6 +46,12 @@ export const db = {
     await tx('visits', 'readwrite', (s) => s.delete(id));
     await tx('audio', 'readwrite', (s) => s.delete(id));
   },
-  getAudio: (id) => tx('audio', 'readonly', (s) => s.get(id)),
-  putAudio: (id, blob, mime) => tx('audio', 'readwrite', (s) => s.put({ id, blob, mime })),
+  getSegments: async (id) => normalizeAudio(await tx('audio', 'readonly', (s) => s.get(id))),
+  putSegments: (id, segments) => tx('audio', 'readwrite', (s) => s.put({ id, segments })),
+  // index 번째 녹음을 저장(없으면 추가)합니다. 녹음 중에도 몇 초마다 불러 중간 저장합니다.
+  putSegment: async (id, index, segment) => {
+    const segments = await db.getSegments(id);
+    segments[index] = segment;
+    await db.putSegments(id, segments.filter(Boolean));
+  },
 };

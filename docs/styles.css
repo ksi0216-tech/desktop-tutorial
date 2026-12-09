@@ -79,3 +79,10 @@ audio { width: 100%; margin-top: 12px; }
   background: rgba(40, 30, 25, .92); color: #fff; padding: 10px 16px; border-radius: 10px; font-size: 15px;
   max-width: 90vw; z-index: 20;
 }
+
+.banner { background: #fff8ea; border: 1px solid #f0d9ad; border-radius: 14px; padding: 12px 14px; margin-bottom: 12px; font-size: 15px; }
+.banner p { margin: 6px 0 8px; font-size: 14px; color: #5b4a3d; }
+button.small { padding: 7px 12px; font-size: 15px; }
+.seg { margin-top: 10px; }
+.seg-label { font-size: 13px; color: var(--muted); }
+.seg audio { margin-top: 2px; }
