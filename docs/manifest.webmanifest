@@ -1,0 +1,14 @@
+{
+  "name": "심방 노트 - 대화 녹음과 자동 정리",
+  "short_name": "심방노트",
+  "description": "심방 대화를 녹음하고 기도제목, 찬송, 말씀, 기도, 가정 상황을 자동으로 정리합니다.",
+  "start_url": "./index.html",
+  "scope": "./",
+  "display": "standalone",
+  "background_color": "#faf7f2",
+  "theme_color": "#6b4f3a",
+  "lang": "ko",
+  "icons": [
+    { "src": "icon.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any maskable" }
+  ]
+}
