@@ -1,5 +1,6 @@
 import { db } from './db.js';
 import { summarize, summaryToSections, buildCopyPrompt } from './summarize.js';
+import { localSummarize } from './local-summary.js';
 
 const $ = (id) => document.getElementById(id);
 const SECTION_KEYS = ['oneLine', 'household', 'prayerRequests', 'hymns', 'scripture', 'prayer', 'followUp'];
@@ -281,9 +282,15 @@ const recorder = {
     $('recBtn').setAttribute('aria-label', '녹음 시작');
     $('recStatus').textContent = reason === 'interrupted'
       ? '녹음이 중간에 멈췄습니다(전화, 화면 꺼짐 등). 여기까지는 저장되었습니다. ● 버튼을 누르면 이어서 녹음합니다.'
-      : '녹음이 끝났습니다. 녹취록을 확인한 뒤 "AI로 자동 정리"를 눌러 주세요.';
+      : '녹음이 끝났습니다.';
     if (navigator.vibrate) navigator.vibrate(200);
     await saveCurrent();
+    // 아직 정리된 내용이 없으면 AI 없이 휴대폰 안에서 바로 기본 정리를 해 둡니다.
+    if (reason !== 'interrupted' && current && !SECTION_KEYS.some((k) => $('s-' + k).value.trim())
+        && splitWords(current.transcript) >= 5) {
+      await applyLocalSummary();
+      $('recStatus').textContent = '녹음이 끝나 기본 정리를 해 두었습니다. 아래 "심방 정리"를 확인해 주세요.';
+    }
   },
 
   async saveAudio(final) {
@@ -355,11 +362,33 @@ $('downloadAudioBtn').onclick = async () => {
   if (files.length) await shareOrDownload(files);
 };
 
+const splitWords = (t = '') => t.replace(/\[[^\]]*\]/g, '').trim().split(/\s+/).filter(Boolean).length;
+
+async function applyLocalSummary() {
+  const sections = localSummarize(current);
+  for (const k of SECTION_KEYS) $('s-' + k).value = sections[k] || '';
+  current.summaryMode = 'local';
+  current.summarizedAt = Date.now();
+  await saveCurrent();
+  $('summaryStatus').textContent = '휴대폰 안에서 기본 정리를 했습니다 (인터넷·AI 없이). 녹취록에서 골라 옮긴 문장이니 필요한 부분을 다듬어 주세요.';
+}
+
 $('summarizeBtn').onclick = async () => {
   if (recorder.active) await recorder.stop();
   await saveCurrent();
+  if (splitWords(current.transcript) < 5) {
+    $('summaryStatus').textContent = '정리할 녹취록이 없습니다. 먼저 녹음하거나 내용을 붙여넣어 주세요.';
+    return;
+  }
   const hasSummary = SECTION_KEYS.some((k) => current.sections?.[k]?.trim());
   if (hasSummary && !confirm('이미 정리된 내용이 있습니다. 새로 정리하면 지금 내용이 바뀝니다. 계속할까요?')) return;
+
+  // API 키가 없으면 휴대폰 안에서 기본 정리
+  if (!settings.apiKey) {
+    await applyLocalSummary();
+    $('summaryCard').scrollIntoView({ behavior: 'smooth' });
+    return;
+  }
 
   const btn = $('summarizeBtn');
   btn.disabled = true;
@@ -369,14 +398,14 @@ $('summarizeBtn').onclick = async () => {
     const sections = summaryToSections(result);
     for (const k of SECTION_KEYS) $('s-' + k).value = sections[k] || '';
     current.summaryRaw = result;
+    current.summaryMode = 'ai';
     current.summarizedAt = Date.now();
     await saveCurrent();
     $('summaryStatus').textContent = '정리가 끝났습니다. 아래 내용을 확인하고 필요하면 고쳐 주세요.';
     $('summaryCard').scrollIntoView({ behavior: 'smooth' });
   } catch (err) {
     console.error(err);
-    $('summaryStatus').textContent = err.message || String(err);
-    if (!settings.apiKey) setTimeout(() => { location.hash = '#/settings'; }, 1200);
+    $('summaryStatus').textContent = (err.message || String(err)) + ' (API 키를 지우면 AI 없이 기본 정리를 합니다)';
   } finally {
     btn.disabled = false;
   }
