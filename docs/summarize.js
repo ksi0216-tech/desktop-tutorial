@@ -68,10 +68,19 @@ export const SUMMARY_SCHEMA = {
   },
 };
 
+// '2026-12-09' → '2026년 12월 9일 (수)'  (short=true 이면 '(수요일)' 형식만)
+export function formatDate(iso, short = false) {
+  const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(iso || '');
+  if (!m) return iso || '';
+  const d = new Date(Number(m[1]), Number(m[2]) - 1, Number(m[3]));
+  const day = '일월화수목금토'[d.getDay()];
+  return short ? `(${day}요일)` : `${Number(m[1])}년 ${Number(m[2])}월 ${Number(m[3])}일 (${day})`;
+}
+
 export function buildUserMessage(visit) {
   return `[심방 정보]
 가정: ${visit.family || '(미기재)'}
-날짜: ${visit.date || '(미기재)'}
+날짜: ${formatDate(visit.date) || '(미기재)'}
 장소: ${visit.place || '(미기재)'}
 심방자: ${visit.visitors || '(미기재)'}
 메모: ${visit.memo || '(없음)'}
@@ -84,17 +93,28 @@ ${visit.transcript}`;
 export function buildCopyPrompt(visit) {
   return `${SYSTEM_PROMPT}
 
-아래 심방 녹취록을 다음 항목으로 정리해 주세요:
-1. 한 줄 요약
-2. 가정 상황 (가족 구성 / 근황 / 건강 / 신앙 / 직장·학업 / 필요)
-3. 기도제목 (누구를 위해 - 내용)
-4. 찬송 (번호와 제목)
-5. 말씀 (본문과 요지)
+아래 심방 기록을 다음 순서로 정리해 주세요. 맨 위에 가정 이름, 날짜(요일 포함), 장소, 심방자를 적어 주세요.
+1. 찬송 (번호와 제목)
+2. 말씀·설교 (본문과 요지)
+3. 한 줄 요약
+4. 가정 상황 (가족 구성 / 근황 / 건강 / 신앙 / 직장·학업 / 필요)
+5. 기도제목 (누구를 위해 - 내용)
 6. 기도 (주요 내용)
 7. 후속 돌봄
 8. 다음 심방 때 참고할 점
-
+${draftSection(visit)}
 ${buildUserMessage(visit)}`;
+}
+
+// 앱에서 이미 정리해 둔 내용이 있으면 함께 보내 참고하게 합니다.
+const DRAFT_LABELS = [['hymns', '찬송'], ['scripture', '말씀·설교'], ['oneLine', '한 줄 요약'], ['household', '가정 상황'],
+  ['prayerRequests', '기도제목'], ['prayer', '기도'], ['followUp', '후속 돌봄']];
+function draftSection(visit) {
+  const s = visit.sections || {};
+  const parts = DRAFT_LABELS.filter(([k]) => s[k]?.trim()).map(([k, label]) => `■ ${label}\n${s[k].trim()}`);
+  return parts.length
+    ? `\n[앱에서 먼저 정리해 둔 내용 — 사용자가 고친 부분이 있을 수 있으니 녹취록과 함께 참고해 주세요]\n${parts.join('\n')}\n`
+    : '';
 }
 
 export async function summarize(visit, { apiKey, model }) {

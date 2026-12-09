@@ -49,7 +49,7 @@
         <h2>심방 정보</h2>
         <label>가정 (성도 이름)<input id="f-family" placeholder="예: 김OO 집사 가정"></label>
         <div class="row">
-          <label>날짜<input id="f-date" type="date"></label>
+          <label>날짜 <span id="dateLabel" class="date-label"></span><input id="f-date" type="date"></label>
           <label>장소<input id="f-place" placeholder="자택, 병원 등"></label>
         </div>
         <label>심방자<input id="f-visitors" placeholder="예: 담임목사, 구역장"></label>
@@ -85,11 +85,11 @@
 
       <div id="summaryCard" class="card">
         <h2>심방 정리</h2>
+        <label>🎵 찬송<textarea id="s-hymns" rows="2"></textarea></label>
+        <label>📖 말씀 (설교)<textarea id="s-scripture" rows="4"></textarea></label>
         <label>한 줄 요약<textarea id="s-oneLine" rows="2"></textarea></label>
         <label>🏠 가정 상황<textarea id="s-household" rows="6"></textarea></label>
         <label>🙏 기도제목<textarea id="s-prayerRequests" rows="5"></textarea></label>
-        <label>🎵 찬송<textarea id="s-hymns" rows="2"></textarea></label>
-        <label>📖 말씀<textarea id="s-scripture" rows="4"></textarea></label>
         <label>🕊 기도<textarea id="s-prayer" rows="4"></textarea></label>
         <label>📌 후속 돌봄<textarea id="s-followUp" rows="4"></textarea></label>
         <div class="btn-row">

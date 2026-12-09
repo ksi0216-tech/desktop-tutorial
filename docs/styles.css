@@ -87,3 +87,5 @@ button.small { padding: 7px 12px; font-size: 15px; }
 .seg-label { font-size: 13px; color: var(--muted); }
 .seg audio { margin-top: 2px; }
 .link-btn { display: inline-block; text-decoration: none; border-radius: 10px; padding: 10px 14px; border: 1px solid var(--line); }
+
+.date-label { color: var(--brand); font-weight: 600; }

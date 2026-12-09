@@ -1,12 +1,13 @@
 import { db } from './db.js';
-import { summarize, summaryToSections, buildCopyPrompt } from './summarize.js';
+import { summarize, summaryToSections, buildCopyPrompt, formatDate } from './summarize.js';
 import { localSummarize } from './local-summary.js';
 
 const $ = (id) => document.getElementById(id);
-const SECTION_KEYS = ['oneLine', 'household', 'prayerRequests', 'hymns', 'scripture', 'prayer', 'followUp'];
+// 찬송과 말씀(설교)을 맨 위에 둡니다.
+const SECTION_KEYS = ['hymns', 'scripture', 'oneLine', 'household', 'prayerRequests', 'prayer', 'followUp'];
 const SECTION_LABELS = {
   oneLine: '한 줄 요약', household: '🏠 가정 상황', prayerRequests: '🙏 기도제목', hymns: '🎵 찬송',
-  scripture: '📖 말씀', prayer: '🕊 기도', followUp: '📌 후속 돌봄',
+  scripture: '📖 말씀 (설교)', prayer: '🕊 기도', followUp: '📌 후속 돌봄',
 };
 const VISIT_FIELDS = ['family', 'date', 'place', 'visitors', 'memo', 'transcript'];
 
@@ -111,7 +112,7 @@ async function renderList() {
   $('visitList').innerHTML = visits.map((v) => `
     <li data-id="${escapeHtml(v.id)}">
       <div class="name">${escapeHtml(v.family || '(이름 없음)')}${v.sections?.prayerRequests ? '<span class="badge">정리됨</span>' : ''}</div>
-      <div class="meta">${escapeHtml(v.date || '')}${v.place ? ' · ' + escapeHtml(v.place) : ''}</div>
+      <div class="meta">${escapeHtml(formatDate(v.date))}${v.place ? ' · ' + escapeHtml(v.place) : ''}</div>
       ${v.sections?.oneLine ? `<div class="sum">${escapeHtml(v.sections.oneLine)}</div>` : ''}
     </li>`).join('');
 }
@@ -136,6 +137,7 @@ async function openVisit(visit) {
   current = visit;
   $('title').textContent = visit.family || '새 심방';
   for (const f of VISIT_FIELDS) $('f-' + f).value = visit[f] || '';
+  $('dateLabel').textContent = formatDate(visit.date, true);
   for (const k of SECTION_KEYS) $('s-' + k).value = visit.sections?.[k] || '';
   $('summaryStatus').textContent = '';
   $('interim').textContent = '';
@@ -168,8 +170,10 @@ async function newVisit() {
 
 function buildReport() {
   const v = current;
-  const head = [`[심방 기록] ${v.family || ''}`, `날짜: ${v.date || ''}${v.place ? ' / 장소: ' + v.place : ''}`];
+  const head = [`[심방 기록] ${v.family || ''}`, `날짜: ${formatDate(v.date)}`];
+  if (v.place) head.push(`장소: ${v.place}`);
   if (v.visitors) head.push(`심방자: ${v.visitors}`);
+  if (v.memo?.trim()) head.push(`메모: ${v.memo.trim()}`);
   const body = SECTION_KEYS
     .filter((k) => v.sections?.[k]?.trim())
     .map((k) => `\n■ ${SECTION_LABELS[k]}\n${v.sections[k].trim()}`);
@@ -336,6 +340,7 @@ $('visitList').onclick = (e) => {
 for (const f of VISIT_FIELDS) $('f-' + f).addEventListener('input', scheduleSave);
 for (const k of SECTION_KEYS) $('s-' + k).addEventListener('input', scheduleSave);
 $('f-family').addEventListener('input', () => { $('title').textContent = $('f-family').value || '새 심방'; });
+$('f-date').addEventListener('input', () => { $('dateLabel').textContent = formatDate($('f-date').value, true); });
 
 $('recBtn').onclick = () => (recorder.active ? recorder.stop() : recorder.start());
 
@@ -424,6 +429,7 @@ async function copyText(text, okMsg) {
 $('copyPromptBtn').onclick = () => {
   for (const f of VISIT_FIELDS) current[f] = $('f-' + f).value;
   if (!current.transcript.trim()) { toast('먼저 녹음하거나 녹취록을 입력해 주세요.'); return; }
+  current.sections = Object.fromEntries(SECTION_KEYS.map((k) => [k, $('s-' + k).value]));
   const text = buildCopyPrompt(current);
   scheduleSave();
 
