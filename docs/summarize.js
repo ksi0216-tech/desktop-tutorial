@@ -89,11 +89,11 @@ export function buildUserMessage(visit) {
 ${visit.transcript}`;
 }
 
-// Claude 앱에 직접 붙여넣어 쓸 수 있는 프롬프트 (API 키가 없을 때)
+// ChatGPT·Claude·Gemini 등 AI 앱에 붙여넣어 쓰는 요청문 (API 키가 없을 때)
 export function buildCopyPrompt(visit) {
   return `${SYSTEM_PROMPT}
 
-아래 심방 기록을 다음 순서로 정리해 주세요. 맨 위에 가정 이름, 날짜(요일 포함), 장소, 심방자를 적어 주세요.
+아래 심방 기록을 다음 순서로 정리해 주세요. 맨 위에 가정 이름, 날짜(요일 포함), 장소, 심방자를 적고, 각 항목은 번호와 항목 이름을 제목으로 달아 주세요 (예: "1. 찬송").
 1. 찬송 (번호와 제목)
 2. 말씀·설교 (본문과 요지)
 3. 한 줄 요약

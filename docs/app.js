@@ -1,13 +1,14 @@
 import { db } from './db.js';
 import { summarize, summaryToSections, buildCopyPrompt, formatDate } from './summarize.js';
 import { localSummarize } from './local-summary.js';
+import { parseAiAnswer } from './ai-paste.js';
 
 const $ = (id) => document.getElementById(id);
 // 찬송과 말씀(설교)을 맨 위에 둡니다.
 const SECTION_KEYS = ['hymns', 'scripture', 'oneLine', 'household', 'prayerRequests', 'prayer', 'followUp'];
 const SECTION_LABELS = {
   oneLine: '한 줄 요약', household: '🏠 가정 상황', prayerRequests: '🙏 기도제목', hymns: '🎵 찬송',
-  scripture: '📖 말씀 (설교)', prayer: '🕊 기도', followUp: '📌 후속 돌봄',
+  scripture: '📖 말씀 본문', prayer: '🕊 기도', followUp: '📌 후속 돌봄',
 };
 // 찬송과 말씀은 심방 전에 미리 적어 둘 수 있어, 자동 정리가 직접 쓴 내용을 지우지 않습니다.
 const PRE_FILLABLE = ['hymns', 'scripture'];
@@ -432,39 +433,97 @@ async function copyText(text, okMsg) {
   catch { prompt('아래 내용을 길게 눌러 복사해 주세요.', text); }
 }
 
-// 녹취록과 정리 요청문을 Claude 앱으로 보냅니다.
-// 휴대폰 공유 창에서 'Claude'를 고르면 글이 Claude 입력칸에 바로 들어갑니다.
-// (아이폰은 버튼을 누른 그 순간에만 공유 창을 허락하므로, 기다리지 않고 바로 엽니다.)
+// ---------- AI 앱으로 보내기 (ChatGPT, Claude, Gemini 등) ----------
+let aiText = '';
 $('copyPromptBtn').onclick = () => {
   for (const f of VISIT_FIELDS) current[f] = $('f-' + f).value;
   if (!current.transcript.trim()) { toast('먼저 녹음하거나 녹취록을 입력해 주세요.'); return; }
   current.sections = Object.fromEntries(SECTION_KEYS.map((k) => [k, $('s-' + k).value]));
-  const text = buildCopyPrompt(current);
+  aiText = buildCopyPrompt(current);
   scheduleSave();
-
-  if (navigator.share) {
-    navigator.share({ text }).catch((err) => {
-      if (err.name !== 'AbortError') copyAndOpenClaude(text);
-    });
-    toast('공유 창에서 "Claude"를 고르세요. 안 보이면 맨 오른쪽 "더 보기"에서 찾을 수 있습니다.', 7000);
-    return;
-  }
-  copyAndOpenClaude(text);
+  $('aiSheet').hidden = false;
 };
 
-// 공유 창을 쓸 수 없는 기기: 복사한 뒤 Claude를 열어 붙여넣도록 안내합니다.
-function copyAndOpenClaude(text) {
-  const open = () => window.open('https://claude.ai/new', '_blank', 'noopener');
+const AI_SITES = {
+  chatgpt: { name: 'ChatGPT', url: 'https://chatgpt.com/', prefill: (t) => `https://chatgpt.com/?q=${encodeURIComponent(t)}` },
+  claude: { name: 'Claude', url: 'https://claude.ai/new' },
+  gemini: { name: 'Gemini', url: 'https://gemini.google.com/app' },
+};
+
+// 아이폰은 버튼을 누른 그 순간에만 공유 창·새 창을 허락하므로 기다리지 않고 바로 엽니다.
+$('aiSheet').onclick = (e) => {
+  const btn = e.target.closest('[data-ai]');
+  if (!btn && e.target !== $('aiSheet')) return;
+  $('aiSheet').hidden = true;
+  const ai = btn?.dataset.ai || 'cancel';
+  if (ai === 'cancel') return;
+
+  if (ai === 'share') {
+    if (!navigator.share) { copyThen(null, '공유 창을 쓸 수 없는 기기입니다. 복사했으니 AI 앱에 붙여넣어 주세요.'); return; }
+    navigator.share({ text: aiText }).catch((err) => { if (err.name !== 'AbortError') copyThen(null); });
+    toast('공유 창에서 ChatGPT, Claude, Gemini 등을 고르세요. 안 보이면 "더 보기"를 누르세요.', 7000);
+    return;
+  }
+  if (ai === 'copy') { copyThen(null, '복사했습니다. 원하시는 AI 앱 입력칸에 붙여넣어 주세요.'); return; }
+
+  const site = AI_SITES[ai];
+  // ChatGPT는 주소에 글을 실어 보내면 입력칸에 바로 들어갑니다 (글이 너무 길면 복사로 대신합니다).
+  if (site.prefill) {
+    const url = site.prefill(aiText);
+    if (url.length < 7000) {
+      navigator.clipboard?.writeText(aiText).catch(() => {});
+      window.open(url, '_blank', 'noopener');
+      toast(`${site.name}이 열립니다. 글이 안 들어가 있으면 입력칸에 붙여넣어 주세요.`, 6000);
+      return;
+    }
+  }
+  copyThen(site.url, `복사했습니다. ${site.name} 입력칸을 길게 눌러 "붙여넣기" 하세요.`);
+};
+
+function copyThen(url, okMsg = '복사했습니다. AI 앱 입력칸에 붙여넣어 주세요.') {
+  const open = () => { if (url) window.open(url, '_blank', 'noopener'); };
   if (!navigator.clipboard) {
-    prompt('아래 내용을 길게 눌러 복사한 뒤 Claude에 붙여넣어 주세요.', text);
+    prompt('아래 내용을 길게 눌러 복사한 뒤 AI 앱에 붙여넣어 주세요.', aiText);
     open();
     return;
   }
-  navigator.clipboard.writeText(text).then(
-    () => { toast('복사했습니다. Claude 입력칸을 길게 눌러 "붙여넣기" 하세요.', 6000); open(); },
-    () => prompt('자동 복사가 되지 않았습니다. 아래 내용을 길게 눌러 복사해 주세요.', text),
+  // 새 창은 지금 바로 열어야 아이폰이 막지 않으므로, 복사와 동시에 엽니다.
+  navigator.clipboard.writeText(aiText).then(
+    () => toast(okMsg, 6000),
+    () => prompt('자동 복사가 되지 않았습니다. 아래 내용을 길게 눌러 복사해 주세요.', aiText),
   );
+  open();
 }
+
+// ---------- AI 답변 붙여넣기 → 각 칸으로 나누기 ----------
+$('pasteAiBtn').onclick = () => {
+  $('pasteText').value = '';
+  $('pasteSheet').hidden = false;
+  // 가능하면 복사해 둔 답변을 바로 불러옵니다 (아이폰은 '붙여넣기' 확인이 한 번 뜰 수 있습니다).
+  navigator.clipboard?.readText?.().then((t) => { if (t && !$('pasteText').value) $('pasteText').value = t; }).catch(() => {});
+};
+$('pasteCancel').onclick = () => { $('pasteSheet').hidden = true; };
+$('pasteApply').onclick = async () => {
+  const parsed = parseAiAnswer($('pasteText').value);
+  const keys = Object.keys(parsed);
+  if (!keys.length) {
+    toast('항목(찬송, 말씀, 기도제목 등)을 찾지 못했습니다. AI 답변 전체를 붙여넣었는지 확인해 주세요.', 5000);
+    return;
+  }
+  let filled = 0;
+  for (const k of keys) {
+    if (!SECTION_KEYS.includes(k)) continue;
+    if (PRE_FILLABLE.includes(k) && $('s-' + k).value.trim()) continue; // 미리 입력한 찬송·본문은 그대로 둠
+    $('s-' + k).value = parsed[k];
+    filled++;
+  }
+  current.summaryMode = 'ai-app';
+  current.summarizedAt = Date.now();
+  await saveCurrent();
+  $('pasteSheet').hidden = true;
+  toast(`${filled}개 항목을 채웠습니다. 확인하고 필요하면 고쳐 주세요.`, 4000);
+  $('summaryCard').scrollIntoView({ behavior: 'smooth' });
+};
 
 // 심방 정리와 녹취록을 텍스트(.txt) 파일 하나로 받습니다.
 $('txtBtn').onclick = async () => {
