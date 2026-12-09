@@ -441,6 +441,23 @@ $('copyPromptBtn').onclick = () => {
   current.sections = Object.fromEntries(SECTION_KEYS.map((k) => [k, $('s-' + k).value]));
   aiText = buildCopyPrompt(current);
   scheduleSave();
+  // 다른 앱의 입력칸에 글을 자동으로 넣어 주는 통로는 휴대폰 '공유 창'뿐이라 바로 엽니다.
+  // 공유 창에서 ChatGPT·Claude·Gemini 등을 고르면 글이 담긴 채로 그 앱이 열립니다.
+  if (navigator.share) {
+    // 공유 창을 먼저 엽니다 (아이폰은 버튼 한 번에 한 가지만 허락하는 경우가 있어 복사는 그 다음에).
+    navigator.share({ text: aiText }).catch((err) => { if (err.name !== 'AbortError') $('aiSheet').hidden = false; });
+    navigator.clipboard?.writeText(aiText).catch(() => {}); // 혹시 몰라 복사도 해 둡니다
+    toast('공유 창에서 AI 앱(ChatGPT·Claude·Gemini)을 고르세요. 목록에 없으면 오른쪽 끝 "더 보기"를 누르세요.', 8000);
+    return;
+  }
+  $('aiSheet').hidden = false;
+};
+
+$('aiMoreBtn').onclick = () => {
+  for (const f of VISIT_FIELDS) current[f] = $('f-' + f).value;
+  if (!current.transcript.trim()) { toast('먼저 녹음하거나 녹취록을 입력해 주세요.'); return; }
+  current.sections = Object.fromEntries(SECTION_KEYS.map((k) => [k, $('s-' + k).value]));
+  aiText = buildCopyPrompt(current);
   $('aiSheet').hidden = false;
 };
 

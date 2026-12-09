@@ -86,6 +86,7 @@
         <div class="btn-row">
           <button id="summarizeBtn" class="primary">✨ 자동 정리</button>
           <button id="copyPromptBtn" class="ghost">🤖 AI로 보내기</button>
+          <button id="aiMoreBtn" class="ghost">다른 방법</button>
         </div>
         <p id="summaryStatus" class="hint"></p>
       </div>
@@ -148,12 +149,12 @@
   <!-- AI 앱 고르기 -->
   <div id="aiSheet" class="sheet-backdrop" hidden>
     <div class="sheet">
-      <h2>어느 AI로 보낼까요?</h2>
-      <p class="hint">녹취록과 정리 요청문이 함께 보내집니다.</p>
-      <button class="sheet-btn primary" data-ai="share">📤 공유 창에서 고르기<br><span class="hint-light">ChatGPT · Claude · Gemini 등 설치된 앱으로 바로 (추천)</span></button>
-      <button class="sheet-btn ghost" data-ai="chatgpt">ChatGPT</button>
-      <button class="sheet-btn ghost" data-ai="claude">Claude</button>
-      <button class="sheet-btn ghost" data-ai="gemini">Gemini</button>
+      <h2>다른 방법으로 보내기</h2>
+      <p class="hint">공유 창에 AI 앱이 없을 때 씁니다. 글을 복사한 뒤 AI를 여니, 입력칸을 길게 눌러 <b>"붙여넣기"</b>만 하시면 됩니다.</p>
+      <button class="sheet-btn primary" data-ai="share">📤 공유 창 다시 열기<br><span class="hint-light">글이 자동으로 들어가는 방법</span></button>
+      <button class="sheet-btn ghost" data-ai="chatgpt">ChatGPT 열기 (복사 후)</button>
+      <button class="sheet-btn ghost" data-ai="claude">Claude 열기 (복사 후)</button>
+      <button class="sheet-btn ghost" data-ai="gemini">Gemini 열기 (복사 후)</button>
       <button class="sheet-btn ghost" data-ai="copy">복사만 하기 (다른 AI에 붙여넣기)</button>
       <button class="sheet-btn" data-ai="cancel">취소</button>
     </div>
