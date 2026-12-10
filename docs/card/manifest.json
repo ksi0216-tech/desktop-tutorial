@@ -1,0 +1,56 @@
+{
+ "entries": [
+  {
+   "name": "mimetype",
+   "path": "parts/mimetype"
+  },
+  {
+   "name": "version.xml",
+   "path": "parts/version.xml"
+  },
+  {
+   "name": "BinData/image1.jpg",
+   "path": "parts/BinData__image1.jpg"
+  },
+  {
+   "name": "BinData/image2.jpg",
+   "path": "parts/BinData__image2.jpg"
+  },
+  {
+   "name": "Contents/header.xml",
+   "path": "parts/Contents__header.xml"
+  },
+  {
+   "name": "Contents/section0.xml",
+   "section": true
+  },
+  {
+   "name": "Preview/PrvText.txt",
+   "path": "parts/Preview__PrvText.txt"
+  },
+  {
+   "name": "settings.xml",
+   "path": "parts/settings.xml"
+  },
+  {
+   "name": "Preview/PrvImage.png",
+   "path": "parts/Preview__PrvImage.png"
+  },
+  {
+   "name": "META-INF/container.rdf",
+   "path": "parts/META-INF__container.rdf"
+  },
+  {
+   "name": "Contents/content.hpf",
+   "path": "parts/Contents__content.hpf"
+  },
+  {
+   "name": "META-INF/container.xml",
+   "path": "parts/META-INF__container.xml"
+  },
+  {
+   "name": "META-INF/manifest.xml",
+   "path": "parts/META-INF__manifest.xml"
+  }
+ ]
+}

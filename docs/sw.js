@@ -1,6 +1,6 @@
 // 앱 화면 파일을 캐시해 두어 인터넷이 약한 곳에서도 열리도록 합니다.
-const CACHE = 'simbang-note-v10';
-const SHELL = ['./', './index.html', './styles.css', './app.js', './db.js', './summarize.js', './local-summary.js', './ai-paste.js', './manifest.webmanifest', './icon.svg'];
+const CACHE = 'simbang-note-v11';
+const SHELL = ['./', './index.html', './styles.css', './app.js', './db.js', './summarize.js', './local-summary.js', './ai-paste.js', './card-hwpx.js', './card/manifest.json', './card/section-head.xml', './card/page-first.xml', './card/page-rest.xml', './card/section-tail.xml', './card/parts/mimetype', './card/parts/version.xml', './card/parts/BinData__image1.jpg', './card/parts/BinData__image2.jpg', './card/parts/Contents__header.xml', './card/parts/Preview__PrvText.txt', './card/parts/settings.xml', './card/parts/Preview__PrvImage.png', './card/parts/META-INF__container.rdf', './card/parts/Contents__content.hpf', './card/parts/META-INF__container.xml', './card/parts/META-INF__manifest.xml', './manifest.webmanifest', './icon.svg'];
 
 self.addEventListener('install', (e) => {
   e.waitUntil(caches.open(CACHE).then((c) => c.addAll(SHELL)));

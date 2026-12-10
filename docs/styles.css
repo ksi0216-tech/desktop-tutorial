@@ -99,3 +99,11 @@ button.small { padding: 7px 12px; font-size: 15px; }
 .hint-light { font-size: 13px; opacity: .85; }
 details summary { cursor: pointer; padding: 4px 0; }
 details[open] summary { margin-bottom: 10px; }
+.fam-head { display: flex; gap: 10px; font-size: 14px; color: var(--muted); margin-bottom: 2px; }
+.fam-head span, .fam-row input { flex: 1; }
+.fam-head span:first-child, .fam-row input:first-child { flex: 0 0 34%; }
+.fam-row { display: flex; gap: 10px; margin-bottom: 6px; }
+.fam-row input, .prayer-row input { margin-top: 0; padding: 8px 10px; }
+.prayer-row { display: flex; align-items: center; gap: 8px; margin-bottom: 6px; }
+.prayer-row span { width: 18px; color: var(--muted); font-size: 15px; }
+.list-tools { margin: 0 0 8px; justify-content: flex-end; }

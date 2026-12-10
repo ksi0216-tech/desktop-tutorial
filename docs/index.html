@@ -37,6 +37,7 @@
           <button id="backupLaterBtn" class="ghost small">나중에</button>
         </div>
       </div>
+      <div class="btn-row list-tools"><button id="cardsAllBtn" class="ghost small">🙏 기도 신청서 모아 받기 (한글)</button></div>
       <input id="search" type="search" placeholder="가정 이름, 기도제목으로 검색">
       <ul id="visitList" class="visit-list"></ul>
       <p id="emptyMsg" class="empty" hidden>아직 심방 기록이 없습니다.<br>아래 버튼을 눌러 첫 심방을 기록해 보세요.</p>
@@ -52,6 +53,11 @@
           <label>날짜 <span id="dateLabel" class="date-label"></span><input id="f-date" type="date"></label>
           <label>장소<input id="f-place" placeholder="자택, 병원 등"></label>
         </div>
+        <div class="row">
+          <label>교구<input id="f-district" list="districtList" placeholder="예: 3교구"></label>
+          <label>구역<input id="f-cell" list="cellList" placeholder="예: 2구역"></label>
+        </div>
+        <datalist id="districtList"></datalist><datalist id="cellList"></datalist>
         <label>심방자<input id="f-visitors" placeholder="예: 담임목사, 구역장"></label>
         <label>메모<textarea id="f-memo" rows="2" placeholder="미리 알고 간 내용, 특이사항"></textarea></label>
       </div>
@@ -105,6 +111,24 @@
           <button id="txtBtn" class="ghost">📄 텍스트 파일로 받기</button>
           <button id="deleteBtn" class="danger">삭제</button>
         </div>
+      </div>
+      <div class="card" id="cardCard">
+        <details id="cardDetails">
+        <summary><b>🙏 가정축복기도 신청서</b> <span class="hint">(한글 파일로 받기)</span></summary>
+        <p class="hint">교회 신청서 양식 그대로 한글(HWPX) 파일이 만들어집니다. 교구·구역은 위 심방 정보에 적은 것이 들어갑니다.</p>
+        <div class="row">
+          <label>신청자<input id="c-applicant" placeholder="예: 김OO"></label>
+          <label>연락처<input id="c-phone" type="tel" placeholder="010-0000-0000"></label>
+        </div>
+        <div class="fam-head"><span>가족관계</span><span>이름</span></div>
+        <div id="c-family"></div>
+        <label>2027년 기도제목 <span class="hint">(한 줄에 짧게, 30자 안팎)</span></label>
+        <div id="c-prayers"></div>
+        <div class="btn-row">
+          <button id="cardImportBtn" class="ghost">⬇ 심방 기도제목 가져오기</button>
+          <button id="cardHwpxBtn" class="primary">📄 신청서 한글파일 받기</button>
+        </div>
+        </details>
       </div>
       <p class="hint center" id="savedHint">입력한 내용은 자동으로 저장됩니다.</p>
     </section>
@@ -169,6 +193,23 @@
       <div class="btn-row">
         <button id="pasteApply" class="primary">칸에 나눠 넣기</button>
         <button id="pasteCancel" class="ghost">취소</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- 신청서 모아 받기 -->
+  <div id="cardSheet" class="sheet-backdrop" hidden>
+    <div class="sheet">
+      <h2>가정축복기도 신청서 모아 받기</h2>
+      <p class="hint">신청서를 적은 가정들을 한 파일(한 쪽에 2장)로 묶습니다. 같은 가정은 가장 최근 기록 하나만 들어갑니다.</p>
+      <div class="row">
+        <label>교구<select id="cs-district"></select></label>
+        <label>구역<select id="cs-cell"></select></label>
+      </div>
+      <p id="cs-count" class="hint"></p>
+      <div class="btn-row">
+        <button id="cs-make" class="primary">📄 한글파일 만들기</button>
+        <button id="cs-cancel" class="ghost">취소</button>
       </div>
     </div>
   </div>

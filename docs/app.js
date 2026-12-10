@@ -2,6 +2,7 @@ import { db } from './db.js';
 import { summarize, summaryToSections, buildCopyPrompt, formatDate } from './summarize.js';
 import { localSummarize } from './local-summary.js';
 import { parseAiAnswer } from './ai-paste.js';
+import { buildCardHwpx, prayersFromText, applicantFromFamily, hasCardContent, FAMILY_ROWS, PRAYER_ROWS } from './card-hwpx.js';
 
 const $ = (id) => document.getElementById(id);
 // 찬송과 말씀(설교)을 맨 위에 둡니다.
@@ -19,7 +20,7 @@ function fillSections(sections) {
     el.value = sections[k] || '';
   }
 }
-const VISIT_FIELDS = ['family', 'date', 'place', 'visitors', 'memo', 'transcript'];
+const VISIT_FIELDS = ['family', 'date', 'district', 'cell', 'place', 'visitors', 'memo', 'transcript'];
 
 // ---------- 설정 ----------
 const settings = {
@@ -67,6 +68,7 @@ async function saveCurrent() {
   clearTimeout(saveTimer);
   for (const f of VISIT_FIELDS) current[f] = $('f-' + f).value;
   current.sections = Object.fromEntries(SECTION_KEYS.map((k) => [k, $('s-' + k).value]));
+  current.card = readCard();
   current.updatedAt = Date.now();
   await db.putVisit(current);
 }
@@ -114,7 +116,7 @@ async function renderList() {
   const q = $('search').value.trim().toLowerCase();
   const visits = (await db.listVisits())
     .sort((a, b) => (b.date || '').localeCompare(a.date || '') || b.createdAt - a.createdAt)
-    .filter((v) => !q || [v.family, v.place, v.transcript, ...Object.values(v.sections || {})]
+    .filter((v) => !q || [v.family, v.district, v.cell, v.place, v.transcript, ...Object.values(v.sections || {})]
       .join(' ').toLowerCase().includes(q));
 
   $('emptyMsg').hidden = visits.length > 0 || !!q;
@@ -122,7 +124,7 @@ async function renderList() {
   $('visitList').innerHTML = visits.map((v) => `
     <li data-id="${escapeHtml(v.id)}">
       <div class="name">${escapeHtml(v.family || '(이름 없음)')}${v.sections?.prayerRequests ? '<span class="badge">정리됨</span>' : ''}</div>
-      <div class="meta">${escapeHtml(formatDate(v.date))}${v.place ? ' · ' + escapeHtml(v.place) : ''}</div>
+      <div class="meta">${escapeHtml(formatDate(v.date))}${v.district || v.cell ? ' · ' + escapeHtml([v.district, v.cell].filter(Boolean).join(' ')) : ''}${v.place ? ' · ' + escapeHtml(v.place) : ''}</div>
       ${v.sections?.oneLine ? `<div class="sum">${escapeHtml(v.sections.oneLine)}</div>` : ''}
     </li>`).join('');
 }
@@ -149,6 +151,8 @@ async function openVisit(visit) {
   for (const f of VISIT_FIELDS) $('f-' + f).value = visit[f] || '';
   $('dateLabel').textContent = formatDate(visit.date, true);
   for (const k of SECTION_KEYS) $('s-' + k).value = visit.sections?.[k] || '';
+  writeCard(visit.card);
+  fillDatalists();
   $('summaryStatus').textContent = '';
   $('interim').textContent = '';
   $('recTime').textContent = '00:00';
@@ -181,6 +185,7 @@ async function newVisit() {
 function buildReport() {
   const v = current;
   const head = [`[심방 기록] ${v.family || ''}`, `날짜: ${formatDate(v.date)}`];
+  if (v.district || v.cell) head.push(`교구/구역: ${[v.district, v.cell].filter(Boolean).join(' ')}`);
   if (v.place) head.push(`장소: ${v.place}`);
   if (v.visitors) head.push(`심방자: ${v.visitors}`);
   if (v.memo?.trim()) head.push(`메모: ${v.memo.trim()}`);
@@ -188,6 +193,54 @@ function buildReport() {
     .filter((k) => v.sections?.[k]?.trim())
     .map((k) => `\n■ ${SECTION_LABELS[k]}\n${v.sections[k].trim()}`);
   return head.join('\n') + '\n' + body.join('\n');
+}
+
+// ---------- 가정축복기도 신청서 ----------
+$('c-family').innerHTML = Array.from({ length: FAMILY_ROWS }, (_, i) => `
+  <div class="fam-row"><input data-rel="${i}" placeholder="${i === 0 ? '예: 본인' : ''}" aria-label="가족관계 ${i + 1}">
+  <input data-name="${i}" aria-label="이름 ${i + 1}"></div>`).join('');
+$('c-prayers').innerHTML = Array.from({ length: PRAYER_ROWS }, (_, i) => `
+  <div class="prayer-row"><span>${i + 1}.</span><input data-prayer="${i}" aria-label="기도제목 ${i + 1}"></div>`).join('');
+
+function readCard() {
+  const q = (sel) => [...document.querySelectorAll(sel)].map((el) => el.value);
+  const rels = q('#c-family [data-rel]');
+  const names = q('#c-family [data-name]');
+  return {
+    applicant: $('c-applicant').value,
+    phone: $('c-phone').value,
+    family: rels.map((rel, i) => ({ rel, name: names[i] })),
+    prayers: q('#c-prayers [data-prayer]'),
+  };
+}
+function writeCard(c = {}) {
+  $('c-applicant').value = c.applicant || '';
+  $('c-phone').value = c.phone || '';
+  document.querySelectorAll('#c-family [data-rel]').forEach((el, i) => { el.value = c.family?.[i]?.rel || ''; });
+  document.querySelectorAll('#c-family [data-name]').forEach((el, i) => { el.value = c.family?.[i]?.name || ''; });
+  document.querySelectorAll('#c-prayers [data-prayer]').forEach((el, i) => { el.value = c.prayers?.[i] || ''; });
+  $('cardDetails').open = hasCardContent(c);
+}
+const cardForFile = (v) => ({ ...(v.card || {}), district: v.district || '', cell: v.cell || '' });
+const safeName = (s) => s.replace(/[\\/:*?"<>|]/g, '').replace(/\s+/g, '_');
+
+async function fillDatalists() {
+  const all = await db.listVisits();
+  const uniq = (k) => [...new Set(all.map((v) => v[k]?.trim()).filter(Boolean))].sort((a, b) => a.localeCompare(b, 'ko', { numeric: true }));
+  $('districtList').innerHTML = uniq('district').map((d) => `<option value="${escapeHtml(d)}">`).join('');
+  $('cellList').innerHTML = uniq('cell').map((d) => `<option value="${escapeHtml(d)}">`).join('');
+}
+
+async function saveHwpx(cards, name) {
+  toast('신청서를 만드는 중입니다…');
+  try {
+    const blob = await buildCardHwpx(cards);
+    const file = new File([blob], safeName(name) + '.hwpx', { type: 'application/hwp+zip' });
+    if (await shareOrDownload([file])) toast('신청서 한글파일을 만들었습니다. 아이폰은 "파일에 저장"을 고르세요.', 4000);
+  } catch (err) {
+    console.error(err);
+    toast(err.message || '신청서를 만들지 못했습니다.', 4000);
+  }
 }
 
 // ---------- 녹음 + 받아쓰기 ----------
@@ -349,6 +402,70 @@ $('visitList').onclick = (e) => {
 
 for (const f of VISIT_FIELDS) $('f-' + f).addEventListener('input', scheduleSave);
 for (const k of SECTION_KEYS) $('s-' + k).addEventListener('input', scheduleSave);
+$('cardCard').addEventListener('input', scheduleSave);
+
+$('cardImportBtn').onclick = () => {
+  const prayers = prayersFromText($('s-prayerRequests').value);
+  if (!prayers.length) { toast('아래 심방 정리의 "기도제목" 칸이 비어 있습니다. 먼저 자동 정리를 하거나 직접 적어 주세요.', 4000); return; }
+  const inputs = [...document.querySelectorAll('#c-prayers [data-prayer]')];
+  if (inputs.some((el) => el.value.trim()) && !confirm('신청서 기도제목을 심방 기도제목으로 바꿀까요?')) return;
+  inputs.forEach((el, i) => { el.value = prayers[i] || ''; });
+  if (!$('c-applicant').value.trim()) $('c-applicant').value = applicantFromFamily($('f-family').value);
+  scheduleSave();
+  toast(`기도제목 ${prayers.length}개를 넣었습니다. 신청서에 맞게 짧게 다듬어 주세요.`, 3500);
+};
+
+$('cardHwpxBtn').onclick = async () => {
+  await saveCurrent();
+  if (!hasCardContent(current.card)) { toast('신청자나 기도제목을 먼저 적어 주세요.'); return; }
+  const who = current.card.applicant || current.family || '가정';
+  await saveHwpx([cardForFile(current)], `가정축복기도신청서_${who}`);
+};
+
+// 목록 화면: 교구·구역별로 신청서 모아 받기
+let cardPool = [];
+function cardSheetTargets() {
+  const d = $('cs-district').value;
+  const c = $('cs-cell').value;
+  return cardPool.filter((v) => (!d || (v.district || '').trim() === d) && (!c || (v.cell || '').trim() === c));
+}
+function updateCardSheet() {
+  const n = cardSheetTargets().length;
+  $('cs-count').textContent = n ? `${n}가정 · ${Math.ceil(n / 2)}쪽` : '조건에 맞는 신청서가 없습니다.';
+  $('cs-make').disabled = !n;
+}
+function fillSelect(sel, values, allLabel) {
+  const prev = sel.value;
+  sel.innerHTML = `<option value="">${allLabel}</option>` + values.map((v) => `<option>${escapeHtml(v)}</option>`).join('');
+  sel.value = values.includes(prev) ? prev : '';
+}
+$('cardsAllBtn').onclick = async () => {
+  const visits = (await db.listVisits()).filter((v) => hasCardContent(v.card))
+    .sort((a, b) => (b.date || '').localeCompare(a.date || '') || b.updatedAt - a.updatedAt);
+  const seen = new Set();
+  cardPool = visits.filter((v) => {
+    const key = (v.card.applicant || v.family || v.id).trim();
+    if (seen.has(key)) return false;
+    seen.add(key);
+    return true;
+  }).sort((a, b) => [a.district, a.cell, a.card.applicant || a.family].join('|')
+    .localeCompare([b.district, b.cell, b.card.applicant || b.family].join('|'), 'ko', { numeric: true }));
+  if (!cardPool.length) { toast('아직 신청서를 적은 가정이 없습니다. 심방 기록 아래 "가정축복기도 신청서"에서 적어 주세요.', 4500); return; }
+  const uniq = (k) => [...new Set(cardPool.map((v) => (v[k] || '').trim()).filter(Boolean))].sort((a, b) => a.localeCompare(b, 'ko', { numeric: true }));
+  fillSelect($('cs-district'), uniq('district'), '전체 교구');
+  fillSelect($('cs-cell'), uniq('cell'), '전체 구역');
+  updateCardSheet();
+  $('cardSheet').hidden = false;
+};
+$('cs-district').onchange = updateCardSheet;
+$('cs-cell').onchange = updateCardSheet;
+$('cs-cancel').onclick = () => { $('cardSheet').hidden = true; };
+$('cs-make').onclick = async () => {
+  const targets = cardSheetTargets();
+  const label = [$('cs-district').value, $('cs-cell').value].filter(Boolean).join('_') || '전체';
+  $('cardSheet').hidden = true;
+  await saveHwpx(targets.map(cardForFile), `가정축복기도신청서_${label}_${targets.length}가정`);
+};
 $('f-family').addEventListener('input', () => { $('title').textContent = $('f-family').value || '새 심방'; });
 $('f-date').addEventListener('input', () => { $('dateLabel').textContent = formatDate($('f-date').value, true); });
 
